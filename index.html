@@ -207,6 +207,12 @@
     ledgerSearch: '',
     closingDate: toDateInputValue(Date.now()),
     closingPayFilter: 'ALL',
+    moreSub: null, // null = More Hub, or 'accounts'|'ledger'|'closing'|'gst'|'fabrics'|'godowns'|'returns'|'parties'|'reports'|'errors'|'settings'
+    accTab: 0, // 0=Party Bills, 1=Cash/Bank/Credit, 2=Expenses
+    accPartyType: 'CUSTOMER',
+    accPartyId: null,
+    partiesTab: 'CUSTOMER',
+    partiesSearch: '',
     lastSyncedAt: 0,
     isSyncing: false,
     cloudConnected: false,
@@ -785,12 +791,11 @@
       ];
     }
     return [
-      { id: 'home', label: 'Dashboard', icon: 'layout-dashboard' },
-      { id: 'sales', label: 'Sales', icon: 'receipt' },
-      { id: 'purchase', label: 'Purchases', icon: 'shopping-cart' },
+      { id: 'home', label: 'Home', icon: 'layout-dashboard' },
       { id: 'stock', label: 'Stock', icon: 'package' },
-      { id: 'ledger', label: 'Credit Ledger', icon: 'book-open' },
-      { id: 'closing', label: 'Day Closing', icon: 'wallet' }
+      { id: 'sales', label: 'Sales', icon: 'receipt' },
+      { id: 'purchase', label: 'Purchase', icon: 'shopping-cart' },
+      { id: 'more', label: 'More', icon: 'grid' }
     ];
   }
 
@@ -818,18 +823,31 @@
     document.querySelectorAll('[data-tab]').forEach(btn => {
       btn.addEventListener('click', () => {
         state.activeTab = btn.dataset.tab;
+        if (state.activeTab === 'more') state.moreSub = null;
         renderNav();
         renderView();
       });
     });
 
+    const moreTitles = {
+      accounts: 'Accounts & Payments',
+      ledger: 'Credit & Purchase Ledger',
+      closing: 'Day Closing & Cash/GPay',
+      gst: 'GST & Lorry Bills',
+      fabrics: 'Fabric Master',
+      godowns: 'Godowns & Warehouses',
+      returns: 'Sales & Purchase Returns',
+      parties: 'Customers & Suppliers',
+      reports: 'Reports & CSV Export',
+      errors: 'Error Checker & Audit',
+      settings: 'Settings & Cloud Sync'
+    };
     const titleMap = {
       home: 'Dashboard',
       sales: isWeightStaff() ? 'Sales Weight Entry' : `Sales Invoices (${state.db.salesInvoices.length})`,
       purchase: isWeightStaff() ? 'Purchase Weight Entry' : `Purchases (${state.db.purchaseInvoices.length})`,
       stock: 'Stock & Godowns',
-      ledger: 'Credit & Purchase Ledger',
-      closing: 'Day Closing & Cash/GPay'
+      more: state.moreSub ? (moreTitles[state.moreSub] || 'More') : 'More & Business Tools'
     };
     document.getElementById('page-title').textContent = titleMap[state.activeTab] || 'Prakash Traders';
 
@@ -850,8 +868,7 @@
     else if (state.activeTab === 'sales') renderSales(root);
     else if (state.activeTab === 'purchase') renderPurchases(root);
     else if (state.activeTab === 'stock') renderStock(root);
-    else if (state.activeTab === 'ledger') renderLedger(root);
-    else if (state.activeTab === 'closing') renderDayClosing(root);
+    else if (state.activeTab === 'more') renderMoreSection(root);
     lucide.createIcons();
   }
 
@@ -1022,10 +1039,13 @@
           <input id="sales-search-input" type="text" value="${esc(state.salesSearch)}" placeholder="Search Party Name or Bill No..."
             class="w-full pl-10 pr-4 py-2.5 rounded-xl bg-white border border-slate-300 text-sm focus:border-indigo-600 focus:outline-none" />
         </div>
-        <button id="new-sales-btn" type="button" class="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold shadow-sm inline-flex items-center justify-center gap-2 shrink-0">
-          <i data-lucide="plus" class="w-4 h-4"></i>
-          <span>${staff ? 'Post Sales Weight' : 'New Sales Bill'}</span>
-        </button>
+        <div class="flex gap-2 shrink-0">
+          ${!staff ? `<button id="combine-sales-btn" type="button" class="px-3.5 py-2.5 rounded-xl border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-bold inline-flex items-center gap-1.5"><i data-lucide="git-merge" class="w-4 h-4"></i><span>Combine</span></button>` : ''}
+          <button id="new-sales-btn" type="button" class="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold shadow-sm inline-flex items-center justify-center gap-2">
+            <i data-lucide="plus" class="w-4 h-4"></i>
+            <span>${staff ? 'Post Sales Weight' : 'New Sales Bill'}</span>
+          </button>
+        </div>
       </div>
 
       ${(() => {
@@ -1075,10 +1095,12 @@
                         </div>
                       ` : ''}
                     </div>
-                    <div class="flex items-center gap-2 pt-2 border-t border-slate-100">
-                      <button type="button" data-view-sale="${inv.id}" class="flex-1 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold">Bill Detail</button>
-                      ${!staff ? `<button type="button" data-edit-sale="${inv.id}" class="flex-1 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-semibold">Edit / Rate</button>` : ''}
-                      ${!staff ? `<button type="button" data-print-sale="${inv.id}" class="px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold">Print</button>` : ''}
+                    <div class="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-100">
+                      <button type="button" data-view-sale="${inv.id}" class="flex-1 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold">Detail</button>
+                      <button type="button" data-addw-sale="${inv.id}" class="px-2.5 py-1.5 rounded-lg bg-teal-50 hover:bg-teal-100 text-teal-700 text-xs font-semibold">+ Weight</button>
+                      ${!staff ? `<button type="button" data-edit-sale="${inv.id}" class="px-2.5 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-semibold">Edit</button>` : ''}
+                      ${!staff ? `<button type="button" data-print-sale="${inv.id}" class="px-2.5 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold">Print</button>` : ''}
+                      ${!staff && inv.status !== 'CANCELLED' ? `<button type="button" data-cancel-sale="${inv.id}" class="px-2 py-1.5 rounded-lg text-rose-600 hover:bg-rose-50 text-xs font-semibold">Cancel</button>` : ''}
                     </div>
                   </div>`;
               }).join('')}
@@ -1095,6 +1117,9 @@
     root.querySelectorAll('[data-view-sale]').forEach(b => b.addEventListener('click', () => openBillDetailModal('SALES', Number(b.dataset.viewSale))));
     root.querySelectorAll('[data-edit-sale]').forEach(b => b.addEventListener('click', () => openSalesModal(Number(b.dataset.editSale))));
     root.querySelectorAll('[data-print-sale]').forEach(b => b.addEventListener('click', () => printBill('SALES', Number(b.dataset.printSale))));
+    root.querySelector('#combine-sales-btn')?.addEventListener('click', () => openCombineModal('SALES'));
+    root.querySelectorAll('[data-addw-sale]').forEach(b => b.addEventListener('click', () => openAddWeightModal('SALES', Number(b.dataset.addwSale))));
+    root.querySelectorAll('[data-cancel-sale]').forEach(b => b.addEventListener('click', () => openCancelBillModal('SALES', Number(b.dataset.cancelSale))));
   }
 
   // =========================================================================
@@ -1126,10 +1151,13 @@
           <input id="pur-search-input" type="text" value="${esc(state.purchaseSearch)}" placeholder="Search Supplier or Bill No..."
             class="w-full pl-10 pr-4 py-2.5 rounded-xl bg-white border border-slate-300 text-sm focus:border-indigo-600 focus:outline-none" />
         </div>
-        <button id="new-pur-btn" type="button" class="px-4 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-sm font-bold shadow-sm inline-flex items-center justify-center gap-2 shrink-0">
-          <i data-lucide="plus" class="w-4 h-4"></i>
-          <span>${staff ? 'Post Purchase Weight' : 'New Purchase'}</span>
-        </button>
+        <div class="flex gap-2 shrink-0">
+          ${!staff ? `<button id="combine-pur-btn" type="button" class="px-3.5 py-2.5 rounded-xl border border-teal-200 bg-teal-50 hover:bg-teal-100 text-teal-700 text-xs font-bold inline-flex items-center gap-1.5"><i data-lucide="git-merge" class="w-4 h-4"></i><span>Combine</span></button>` : ''}
+          <button id="new-pur-btn" type="button" class="px-4 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-sm font-bold shadow-sm inline-flex items-center justify-center gap-2">
+            <i data-lucide="plus" class="w-4 h-4"></i>
+            <span>${staff ? 'Post Purchase Weight' : 'New Purchase'}</span>
+          </button>
+        </div>
       </div>
 
       ${(() => {
@@ -1178,10 +1206,12 @@
                         </div>
                       ` : ''}
                     </div>
-                    <div class="flex items-center gap-2 pt-2 border-t border-slate-100">
-                      <button type="button" data-view-pur="${pur.id}" class="flex-1 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold">Bill Detail</button>
-                      ${!staff ? `<button type="button" data-edit-pur="${pur.id}" class="flex-1 py-1.5 rounded-lg bg-teal-50 hover:bg-teal-100 text-teal-700 text-xs font-semibold">Edit / Rate</button>` : ''}
-                      ${!staff ? `<button type="button" data-print-pur="${pur.id}" class="px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold">Print</button>` : ''}
+                    <div class="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-100">
+                      <button type="button" data-view-pur="${pur.id}" class="flex-1 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold">Detail</button>
+                      <button type="button" data-addw-pur="${pur.id}" class="px-2.5 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-semibold">+ Weight</button>
+                      ${!staff ? `<button type="button" data-edit-pur="${pur.id}" class="px-2.5 py-1.5 rounded-lg bg-teal-50 hover:bg-teal-100 text-teal-700 text-xs font-semibold">Edit</button>` : ''}
+                      ${!staff ? `<button type="button" data-print-pur="${pur.id}" class="px-2.5 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold">Print</button>` : ''}
+                      ${!staff && pur.status !== 'CANCELLED' ? `<button type="button" data-cancel-pur="${pur.id}" class="px-2 py-1.5 rounded-lg text-rose-600 hover:bg-rose-50 text-xs font-semibold">Cancel</button>` : ''}
                     </div>
                   </div>`;
               }).join('')}
@@ -1198,6 +1228,9 @@
     root.querySelectorAll('[data-view-pur]').forEach(b => b.addEventListener('click', () => openBillDetailModal('PURCHASE', Number(b.dataset.viewPur))));
     root.querySelectorAll('[data-edit-pur]').forEach(b => b.addEventListener('click', () => openPurchaseModal(Number(b.dataset.editPur))));
     root.querySelectorAll('[data-print-pur]').forEach(b => b.addEventListener('click', () => printBill('PURCHASE', Number(b.dataset.printPur))));
+    root.querySelector('#combine-pur-btn')?.addEventListener('click', () => openCombineModal('PURCHASE'));
+    root.querySelectorAll('[data-addw-pur]').forEach(b => b.addEventListener('click', () => openAddWeightModal('PURCHASE', Number(b.dataset.addwPur))));
+    root.querySelectorAll('[data-cancel-pur]').forEach(b => b.addEventListener('click', () => openCancelBillModal('PURCHASE', Number(b.dataset.cancelPur))));
   }
 
   // =========================================================================
@@ -1245,7 +1278,10 @@
               </div>
               <div class="flex items-end justify-between pt-2 border-t border-slate-100">
                 <div class="text-lg font-extrabold text-indigo-700">${fmtKg(qty)}</div>
-                <div class="text-xs text-slate-500">Rate: ${fmtInr(s.purchaseRatePerKg)}/KG</div>
+                <div class="flex items-center gap-1.5">
+                  <button type="button" data-stock-transfer="${s.id}" class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold">Transfer</button>
+                  ${isOwnerOrAdmin() ? `<button type="button" data-stock-del="${s.id}" class="px-2 py-1 rounded-lg text-rose-600 hover:bg-rose-50 text-[11px] font-bold">Delete</button>` : ''}
+                </div>
               </div>
             </div>`;
         }).join('') || '<div class="col-span-full bg-white rounded-2xl border border-slate-200 p-10 text-center text-sm text-slate-500">No stock entries yet.</div>'}
@@ -1255,6 +1291,13 @@
     root.querySelector('#stock-search').addEventListener('input', e => { state.stockSearch = e.target.value; renderStock(root); const el = document.getElementById('stock-search'); el.focus(); el.setSelectionRange(el.value.length, el.value.length); });
     root.querySelector('#stock-godown-sel').addEventListener('change', e => { state.stockGodownFilter = e.target.value; renderStock(root); });
     root.querySelector('#add-stock-btn').addEventListener('click', openAddStockModal);
+    root.querySelectorAll('[data-stock-transfer]').forEach(b => b.addEventListener('click', () => openStockTransferModal(Number(b.dataset.stockTransfer))));
+    root.querySelectorAll('[data-stock-del]').forEach(b => b.addEventListener('click', async () => {
+      const sid = Number(b.dataset.stockDel);
+      state.db.stockItems = state.db.stockItems.filter(x => Number(x.id) !== sid);
+      renderView();
+      await pushToCloud('Stock item deleted & synced!');
+    }));
   }
 
   // =========================================================================
@@ -1418,6 +1461,592 @@
     root.querySelector('#closing-date').addEventListener('change', e => { state.closingDate = e.target.value; renderView(); });
     root.querySelector('#copy-closing-btn').addEventListener('click', () => copyText(summaryText));
     root.querySelectorAll('[data-cpf]').forEach(b => b.addEventListener('click', () => { state.closingPayFilter = b.dataset.cpf; renderView(); }));
+  }
+
+
+  // =========================================================================
+  // 13B. MORE HUB & ALL 11 ANDROID SUB-SCREENS
+  // =========================================================================
+  function renderMoreSection(root) {
+    if (!state.moreSub) {
+      const tiles = [
+        ['accounts', 'Accounts & Payments', 'Party Bills, Cash/Bank/Credit & Expenses', 'landmark', 'indigo'],
+        ['ledger', 'Credit & Purchase Ledger', 'To Receive / To Pay, Old Bal & Split Pay', 'book-open', 'rose'],
+        ['closing', 'Day Closing & Cash/GPay', 'Cash Drawer vs GPay/Bank & WhatsApp', 'wallet', 'emerald'],
+        ['gst', 'GST & Lorry Bills', 'Output vs Input GST & Lorry GST Tracker', 'percent', 'teal'],
+        ['fabrics', 'Fabric Master', `${state.db.fabrics.length} fabric types & codes`, 'layers', 'violet'],
+        ['godowns', 'Godowns & Warehouses', `${state.db.godowns.length} storage locations`, 'warehouse', 'amber'],
+        ['returns', 'Sales & Purchase Returns', `${state.db.returns.length} return record(s)`, 'rotate-ccw', 'orange'],
+        ['parties', 'Customers & Suppliers', `${state.db.customers.length} customers • ${state.db.suppliers.length} suppliers`, 'users', 'sky'],
+        ['reports', 'Reports & CA Export', '1-Tap CSV Downloads for Excel / CA', 'file-spreadsheet', 'emerald'],
+        ['errors', 'Error Checker & Audit', 'Check drafts, zero-rates & audit logs', 'shield-alert', 'rose'],
+        ['settings', 'Settings & Cloud Sync', 'Firebase Sync, AI Key, Backup & Reset', 'settings', 'slate']
+      ];
+      root.innerHTML = `
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          ${tiles.map(([id, title, sub, icon, color]) => `
+            <button type="button" data-more="${id}" class="text-left bg-white rounded-2xl border border-slate-200 hover:border-indigo-300 hover:shadow-sm p-4 transition flex items-center gap-3.5">
+              <div class="w-11 h-11 rounded-xl bg-${color}-50 text-${color}-600 flex items-center justify-center shrink-0">
+                <i data-lucide="${icon}" class="w-5 h-5"></i>
+              </div>
+              <div class="min-w-0">
+                <div class="font-extrabold text-sm text-slate-900 truncate">${title}</div>
+                <div class="text-xs text-slate-500 truncate mt-0.5">${sub}</div>
+              </div>
+            </button>
+          `).join('')}
+        </div>`;
+      root.querySelectorAll('[data-more]').forEach(b => b.addEventListener('click', () => { state.moreSub = b.dataset.more; renderView(); }));
+      return;
+    }
+
+    const backBar = `
+      <div class="flex items-center gap-2">
+        <button id="more-back-btn" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-xs font-bold text-slate-700">
+          <i data-lucide="arrow-left" class="w-3.5 h-3.5"></i><span>Back to More</span>
+        </button>
+      </div>
+      <div id="more-sub-body" class="space-y-4"></div>`;
+    root.innerHTML = backBar;
+    root.querySelector('#more-back-btn').addEventListener('click', () => { state.moreSub = null; renderView(); });
+    const subRoot = document.getElementById('more-sub-body');
+
+    if (state.moreSub === 'ledger') renderLedger(subRoot);
+    else if (state.moreSub === 'closing') renderDayClosing(subRoot);
+    else if (state.moreSub === 'accounts') renderAccounts(subRoot);
+    else if (state.moreSub === 'gst') renderGstScreen(subRoot);
+    else if (state.moreSub === 'fabrics') renderFabricsScreen(subRoot);
+    else if (state.moreSub === 'godowns') renderGodownsScreen(subRoot);
+    else if (state.moreSub === 'returns') renderReturnsScreen(subRoot);
+    else if (state.moreSub === 'parties') renderPartiesScreen(subRoot);
+    else if (state.moreSub === 'reports') renderReportsScreen(subRoot);
+    else if (state.moreSub === 'errors') renderErrorCheckerScreen(subRoot);
+    else if (state.moreSub === 'settings') renderSettingsScreen(subRoot);
+  }
+
+  function renderAccounts(root) {
+    const isCust = state.accPartyType === 'CUSTOMER';
+    const partyList = isCust ? state.db.customers : state.db.suppliers;
+    if (!state.accPartyId || !partyList.some(p => Number(p.id) === Number(state.accPartyId))) {
+      state.accPartyId = partyList[0] ? partyList[0].id : null;
+    }
+    const selParty = partyList.find(p => Number(p.id) === Number(state.accPartyId));
+
+    const cashIn = state.db.payments.filter(p => p.partyType === 'CUSTOMER' && p.paymentMethod === 'Cash').reduce((a, p) => a + num(p.amount), 0);
+    const cashOut = state.db.payments.filter(p => p.partyType === 'SUPPLIER' && p.paymentMethod === 'Cash').reduce((a, p) => a + num(p.amount), 0);
+    const bankIn = state.db.payments.filter(p => p.partyType === 'CUSTOMER' && p.paymentMethod !== 'Cash' && p.paymentMethod !== 'Credit').reduce((a, p) => a + num(p.amount), 0);
+    const bankOut = state.db.payments.filter(p => p.partyType === 'SUPPLIER' && p.paymentMethod !== 'Cash' && p.paymentMethod !== 'Credit').reduce((a, p) => a + num(p.amount), 0);
+
+    let tabHtml = '';
+    if (state.accTab === 0) {
+      const bills = selParty ? (isCust ? state.db.salesInvoices : state.db.purchaseInvoices)
+        .filter(b => Number(isCust ? b.customerId : b.supplierId) === Number(selParty.id) && b.status === 'CONFIRMED')
+        .sort((a, b) => Number(isCust ? b.invoiceDate : b.purchaseDate) - Number(isCust ? a.invoiceDate : a.purchaseDate)) : [];
+      const pays = selParty ? state.db.payments.filter(p => p.partyType === state.accPartyType && Number(p.partyId) === Number(selParty.id)) : [];
+      const totalBal = selParty ? round2(num(selParty.openingBalance) + bills.reduce((a, b) => a + num(b.pendingBalance), 0)) : 0;
+
+      tabHtml = `
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="inline-flex rounded-xl bg-slate-200/80 p-1">
+            <button type="button" id="acc-pt-cust" class="px-3.5 py-1 rounded-lg text-xs font-bold ${isCust ? 'bg-white text-indigo-700 shadow-xs' : 'text-slate-600'}">Customers</button>
+            <button type="button" id="acc-pt-sup" class="px-3.5 py-1 rounded-lg text-xs font-bold ${!isCust ? 'bg-white text-teal-700 shadow-xs' : 'text-slate-600'}">Suppliers</button>
+          </div>
+          ${selParty ? `<button type="button" id="acc-rec-pay" class="px-3.5 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-bold">+ Record Payment</button>` : ''}
+        </div>
+        <select id="acc-party-sel" class="w-full px-3.5 py-2.5 rounded-xl bg-white border border-slate-300 text-sm font-bold">
+          ${partyList.map(p => `<option value="${p.id}" ${Number(p.id) === Number(state.accPartyId) ? 'selected' : ''}>${esc(p.name)}</option>`).join('') || '<option>No parties</option>'}
+        </select>
+        ${selParty ? `
+          <div class="bg-white rounded-2xl border border-slate-200 p-4">
+            <div class="text-xs font-bold text-slate-500">${esc(selParty.name)} — ${isCust ? 'Outstanding Balance' : 'Payable Balance'}</div>
+            <div class="text-2xl font-extrabold ${totalBal > 0 ? 'text-rose-600' : 'text-emerald-700'} mt-1">${fmtInr(totalBal)}</div>
+            <div class="text-xs text-slate-500 mt-1">${bills.length} bills • ${pays.length} payments • Old Bal: ${fmtInr(selParty.openingBalance)}</div>
+          </div>
+          <div class="space-y-2">
+            <div class="text-xs font-extrabold text-slate-700">${esc(selParty.name)}'s Bills (Tap for Detail)</div>
+            ${bills.map(b => `
+              <button type="button" data-acc-bill="${b.id}" class="w-full text-left bg-white rounded-xl border border-slate-200 hover:border-indigo-300 p-3 flex items-center justify-between gap-2">
+                <div>
+                  <div class="text-sm font-bold text-slate-900">${esc(isCust ? b.invoiceNumber : b.purchaseNumber)} • ${fmtDate(isCust ? b.invoiceDate : b.purchaseDate)}</div>
+                  <div class="text-xs text-slate-500">Total: ${fmtInr(isCust ? b.finalAmount : b.totalAmount)} | ${isCust ? 'Recd' : 'Paid'}: ${fmtInr(isCust ? b.amountReceived : b.amountPaid)}</div>
+                </div>
+                <div class="text-xs font-extrabold ${num(b.pendingBalance) > 0 ? 'text-rose-600' : 'text-emerald-700'}">Due: ${fmtInr(b.pendingBalance)}</div>
+              </button>
+            `).join('') || '<p class="text-xs text-slate-400">No bills yet.</p>'}
+          </div>
+        ` : ''}`;
+    } else if (state.accTab === 1) {
+      tabHtml = `
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div class="bg-white rounded-2xl border border-slate-200 p-4">
+            <div class="text-xs font-bold text-slate-500 uppercase">Cash Book Net</div>
+            <div class="text-2xl font-extrabold text-emerald-700 mt-1">${fmtInr(cashIn - cashOut)}</div>
+            <div class="text-xs text-slate-500 mt-1">In: ${fmtInr(cashIn)} | Out: ${fmtInr(cashOut)}</div>
+          </div>
+          <div class="bg-white rounded-2xl border border-slate-200 p-4">
+            <div class="text-xs font-bold text-slate-500 uppercase">Bank / GPay Net</div>
+            <div class="text-2xl font-extrabold text-indigo-700 mt-1">${fmtInr(bankIn - bankOut)}</div>
+            <div class="text-xs text-slate-500 mt-1">In: ${fmtInr(bankIn)} | Out: ${fmtInr(bankOut)}</div>
+          </div>
+        </div>`;
+    } else {
+      const exps = state.db.expensesIncome.filter(e => e.entryType === 'EXPENSE' || e.entryType === 'INCOME');
+      tabHtml = `
+        <div class="flex justify-end"><button type="button" id="acc-add-exp" class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold">+ Add Expense / Income</button></div>
+        <div class="space-y-2">
+          ${exps.map(e => `
+            <div class="bg-white rounded-xl border border-slate-200 p-3 flex items-center justify-between gap-2">
+              <div>
+                <div class="text-sm font-bold text-slate-900">${esc(e.category)} <span class="text-xs text-slate-500">(${esc(e.entryType)})</span></div>
+                <div class="text-xs text-slate-500">${esc(e.paymentMethod)} • ${fmtDate(e.entryDate)} • ${esc(e.notes || '')}</div>
+              </div>
+              <div class="text-sm font-extrabold ${e.entryType === 'INCOME' ? 'text-emerald-700' : 'text-rose-600'}">${fmtInr(e.amount)}</div>
+            </div>
+          `).join('') || '<p class="text-xs text-slate-400 text-center py-6">No expenses or other income recorded yet.</p>'}
+        </div>`;
+    }
+
+    root.innerHTML = `
+      <div class="inline-flex rounded-xl bg-slate-200/80 p-1">
+        ${[['Party Bills', 0], ['Cash / Bank', 1], ['Expenses', 2]].map(([lbl, i]) => `
+          <button type="button" data-acctab="${i}" class="px-4 py-1.5 rounded-lg text-xs font-bold ${state.accTab === i ? 'bg-white text-indigo-700 shadow-xs' : 'text-slate-600'}">${lbl}</button>
+        `).join('')}
+      </div>
+      ${tabHtml}`;
+
+    root.querySelectorAll('[data-acctab]').forEach(b => b.addEventListener('click', () => { state.accTab = Number(b.dataset.acctab); renderView(); }));
+    root.querySelector('#acc-pt-cust')?.addEventListener('click', () => { state.accPartyType = 'CUSTOMER'; state.accPartyId = null; renderView(); });
+    root.querySelector('#acc-pt-sup')?.addEventListener('click', () => { state.accPartyType = 'SUPPLIER'; state.accPartyId = null; renderView(); });
+    root.querySelector('#acc-party-sel')?.addEventListener('change', e => { state.accPartyId = Number(e.target.value); renderView(); });
+    root.querySelector('#acc-rec-pay')?.addEventListener('click', () => openPaymentModal(state.accPartyType, state.accPartyId));
+    root.querySelectorAll('[data-acc-bill]').forEach(b => b.addEventListener('click', () => openBillDetailModal(isCust ? 'SALES' : 'PURCHASE', Number(b.dataset.accBill))));
+    root.querySelector('#acc-add-exp')?.addEventListener('click', openAddExpenseModal);
+  }
+
+  function renderGstScreen(root) {
+    const outGst = state.db.salesInvoices.filter(i => i.status === 'CONFIRMED').reduce((a, i) => a + num(i.gstAmount), 0);
+    const inGstPur = state.db.purchaseInvoices.filter(i => i.status === 'CONFIRMED').reduce((a, i) => a + num(i.gstAmount), 0);
+    const lorryBills = state.db.expensesIncome.filter(e => e.entryType === 'LORRY_GST');
+    const inGstLorry = lorryBills.reduce((a, e) => a + num(e.amount), 0);
+    const netGst = round2(outGst - (inGstPur + inGstLorry));
+
+    root.innerHTML = `
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div class="bg-white rounded-2xl border border-slate-200 p-4">
+          <div class="text-xs font-bold text-slate-500 uppercase">Output GST (Sales)</div>
+          <div class="text-xl font-extrabold text-indigo-700 mt-1">${fmtInr(outGst)}</div>
+        </div>
+        <div class="bg-white rounded-2xl border border-slate-200 p-4">
+          <div class="text-xs font-bold text-slate-500 uppercase">Input GST (Pur + Lorry)</div>
+          <div class="text-xl font-extrabold text-emerald-700 mt-1">${fmtInr(inGstPur + inGstLorry)}</div>
+        </div>
+        <div class="bg-white rounded-2xl border border-slate-200 p-4">
+          <div class="text-xs font-bold text-slate-500 uppercase">Net GST Payable</div>
+          <div class="text-xl font-extrabold ${netGst > 0 ? 'text-rose-600' : 'text-emerald-700'} mt-1">${fmtInr(netGst)}</div>
+        </div>
+      </div>
+      <div class="bg-white rounded-2xl border border-slate-200 p-4 space-y-2">
+        <div class="flex items-center justify-between">
+          <div class="text-sm font-bold text-slate-900">Auto / Lorry GST Entries (${lorryBills.length})</div>
+          <button id="add-lorry-gst-btn" type="button" class="px-3 py-1.5 rounded-lg bg-teal-600 text-white text-xs font-bold">+ Add Lorry GST</button>
+        </div>
+        ${lorryBills.map(b => `
+          <div class="p-2.5 rounded-xl border border-slate-100 flex justify-between text-xs">
+            <div><b>${esc(b.category)}</b> • ${fmtDate(b.entryDate)} • ${esc(b.notes || '')}</div>
+            <div class="font-bold text-teal-700">${fmtInr(b.amount)}</div>
+          </div>`).join('') || '<p class="text-xs text-slate-400">No Lorry GST bills yet.</p>'}
+      </div>`;
+
+    root.querySelector('#add-lorry-gst-btn').addEventListener('click', () => {
+      openModal('Add Lorry / Auto GST', `
+        <div class="space-y-3">
+          <input id="lg-cat" type="text" placeholder="Lorry / Transport Name*" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+          <input id="lg-amt" type="number" step="0.01" placeholder="GST Amount ₹*" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-bold" />
+          <input id="lg-notes" type="text" placeholder="Bill Ref / Notes" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+        </div>`,
+        `<button id="lg-cancel" type="button" class="px-4 py-2 rounded-xl border border-slate-300 text-xs font-bold">Cancel</button>
+         <button id="lg-save" type="button" class="px-4 py-2 rounded-xl bg-teal-600 text-white text-xs font-bold">Save</button>`
+      );
+      document.getElementById('lg-cancel').addEventListener('click', closeModal);
+      document.getElementById('lg-save').addEventListener('click', async () => {
+        const cat = document.getElementById('lg-cat').value.trim();
+        const amt = round2(num(document.getElementById('lg-amt').value));
+        if (!cat || amt <= 0) { showToast('Enter transport name & GST amount', 'error'); return; }
+        state.db.expensesIncome.push({ id: nextId(state.db.expensesIncome), entryType: 'LORRY_GST', category: cat, amount: amt.toFixed(2), paymentMethod: 'Bank Transfer', entryDate: Date.now(), notes: document.getElementById('lg-notes').value.trim() });
+        closeModal(); renderView(); await pushToCloud('Lorry GST added & synced!');
+      });
+    });
+  }
+
+  function renderFabricsScreen(root) {
+    root.innerHTML = `
+      <div class="flex justify-end"><button id="add-fab-btn" type="button" class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold">+ Add Fabric</button></div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+        ${state.db.fabrics.map(f => `
+          <div class="bg-white rounded-xl border border-slate-200 p-3.5 flex items-center justify-between gap-2">
+            <div>
+              <div class="text-sm font-bold text-slate-900">${esc(f.name)}</div>
+              <div class="text-xs text-slate-500">${esc(f.fabricCode)} • ${esc(f.category || 'General')}</div>
+            </div>
+            <button type="button" data-tog-fab="${f.id}" class="px-2.5 py-1 rounded-full text-[10px] font-bold ${f.isActive !== false ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-600'}">${f.isActive !== false ? 'ACTIVE' : 'INACTIVE'}</button>
+          </div>`).join('')}
+      </div>`;
+    root.querySelector('#add-fab-btn').addEventListener('click', () => {
+      openModal('Add New Fabric', `
+        <div class="space-y-3">
+          <input id="nf-name" type="text" placeholder="Fabric Name*" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-semibold" />
+          <input id="nf-code" type="text" placeholder="Code (e.g. FAB-012)" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+        </div>`,
+        `<button id="nf-cancel" type="button" class="px-4 py-2 rounded-xl border border-slate-300 text-xs font-bold">Cancel</button>
+         <button id="nf-save" type="button" class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold">Save Fabric</button>`
+      );
+      document.getElementById('nf-cancel').addEventListener('click', closeModal);
+      document.getElementById('nf-save').addEventListener('click', async () => {
+        const name = document.getElementById('nf-name').value.trim();
+        if (!name) { showToast('Enter fabric name', 'error'); return; }
+        const code = document.getElementById('nf-code').value.trim() || `FAB-${String(state.db.fabrics.length + 1).padStart(3, '0')}`;
+        state.db.fabrics.push({ id: nextId(state.db.fabrics), fabricCode: code.toUpperCase(), name, category: 'General', description: '', isActive: true, createdAt: Date.now() });
+        closeModal(); renderView(); await pushToCloud('Fabric added & synced!');
+      });
+    });
+    root.querySelectorAll('[data-tog-fab]').forEach(b => b.addEventListener('click', async () => {
+      const f = state.db.fabrics.find(x => Number(x.id) === Number(b.dataset.togFab));
+      if (f) { f.isActive = f.isActive === false; renderView(); await pushToCloud('Fabric status updated!'); }
+    }));
+  }
+
+  function renderGodownsScreen(root) {
+    root.innerHTML = `
+      <div class="flex justify-end"><button id="add-gd-btn" type="button" class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold">+ Add Godown</button></div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+        ${state.db.godowns.map(g => {
+          const kg = state.db.stockItems.filter(s => Number(s.godownId) === Number(g.id)).reduce((a, s) => a + num(s.quantityKg), 0);
+          return `
+            <div class="bg-white rounded-xl border border-slate-200 p-4">
+              <div class="font-extrabold text-sm text-slate-900">${esc(g.name)}</div>
+              <div class="text-xs text-slate-500 mt-0.5">${esc(g.location || 'Tiruppur')}</div>
+              <div class="text-base font-extrabold text-indigo-700 mt-2">${fmtKg(kg)}</div>
+            </div>`;
+        }).join('')}
+      </div>`;
+    root.querySelector('#add-gd-btn').addEventListener('click', () => {
+      openModal('Add Godown', `<input id="ng-name" type="text" placeholder="Godown Name*" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-semibold" />`,
+        `<button id="ng-cancel" type="button" class="px-4 py-2 rounded-xl border border-slate-300 text-xs font-bold">Cancel</button>
+         <button id="ng-save" type="button" class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold">Save</button>`);
+      document.getElementById('ng-cancel').addEventListener('click', closeModal);
+      document.getElementById('ng-save').addEventListener('click', async () => {
+        const name = document.getElementById('ng-name').value.trim();
+        if (!name) return;
+        state.db.godowns.push({ id: nextId(state.db.godowns), name, location: 'Tiruppur', isDefault: false });
+        closeModal(); renderView(); await pushToCloud('Godown added & synced!');
+      });
+    });
+  }
+
+  function renderReturnsScreen(root) {
+    root.innerHTML = `
+      <div class="space-y-2">
+        ${state.db.returns.map(r => `
+          <div class="bg-white rounded-xl border border-slate-200 p-3.5 flex items-center justify-between gap-2">
+            <div>
+              <div class="text-sm font-bold text-slate-900">${esc(r.returnType)} • ${esc(r.partyNameSnapshot)}</div>
+              <div class="text-xs text-slate-500">${esc(r.fabricNameSnapshot)} • ${fmtKg(r.quantityKg)} • ${fmtDate(r.returnDate)}</div>
+            </div>
+            <div class="text-sm font-extrabold text-rose-600">${fmtInr(r.creditAmount)}</div>
+          </div>`).join('') || '<div class="bg-white rounded-2xl border border-slate-200 p-8 text-center text-sm text-slate-500">No returns recorded yet.</div>'}
+      </div>`;
+  }
+
+  function renderPartiesScreen(root) {
+    const isCust = state.partiesTab === 'CUSTOMER';
+    const q = state.partiesSearch.trim().toLowerCase();
+    const list = (isCust ? state.db.customers : state.db.suppliers).filter(p => !q || p.name.toLowerCase().includes(q));
+    root.innerHTML = `
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="inline-flex rounded-xl bg-slate-200/80 p-1">
+          <button type="button" id="pt-cust" class="px-3.5 py-1 rounded-lg text-xs font-bold ${isCust ? 'bg-white text-indigo-700 shadow-xs' : 'text-slate-600'}">Customers (${state.db.customers.length})</button>
+          <button type="button" id="pt-sup" class="px-3.5 py-1 rounded-lg text-xs font-bold ${!isCust ? 'bg-white text-teal-700 shadow-xs' : 'text-slate-600'}">Suppliers (${state.db.suppliers.length})</button>
+        </div>
+        <button id="pt-add" type="button" class="px-3.5 py-1.5 rounded-xl bg-indigo-600 text-white text-xs font-bold">+ Add Party</button>
+      </div>
+      <input id="pt-search" type="text" value="${esc(state.partiesSearch)}" placeholder="Search party..." class="w-full px-3.5 py-2.5 rounded-xl bg-white border border-slate-300 text-sm" />
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+        ${list.map(p => `
+          <div class="bg-white rounded-xl border border-slate-200 p-3.5">
+            <div class="font-bold text-sm text-slate-900">${esc(p.name)}</div>
+            <div class="text-xs text-slate-500">${esc(isCust ? p.customerCode : p.supplierCode)} ${p.phone ? `• ${esc(p.phone)}` : ''}</div>
+            <div class="text-xs font-semibold text-indigo-700 mt-1">Old Bal: ${fmtInr(p.openingBalance)}</div>
+          </div>`).join('')}
+      </div>`;
+    root.querySelector('#pt-cust').addEventListener('click', () => { state.partiesTab = 'CUSTOMER'; renderView(); });
+    root.querySelector('#pt-sup').addEventListener('click', () => { state.partiesTab = 'SUPPLIER'; renderView(); });
+    root.querySelector('#pt-add').addEventListener('click', openAddPartyModal);
+    root.querySelector('#pt-search').addEventListener('input', e => { state.partiesSearch = e.target.value; renderPartiesScreen(root); const el = document.getElementById('pt-search'); el.focus(); el.setSelectionRange(el.value.length, el.value.length); });
+  }
+
+  function downloadCsv(filename, rows) {
+    const csv = rows.map(r => r.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a'); a.href = url; a.download = filename; a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showToast(`Downloaded ${filename}`, 'success');
+  }
+
+  function renderReportsScreen(root) {
+    root.innerHTML = `
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <button id="rep-sales-csv" type="button" class="bg-white rounded-2xl border border-slate-200 hover:border-indigo-300 p-5 text-left space-y-1">
+          <div class="font-extrabold text-sm text-indigo-700">Sales Register (CSV / Excel)</div>
+          <div class="text-xs text-slate-500">${state.db.salesInvoices.length} sales bills with GST &amp; balances</div>
+        </button>
+        <button id="rep-pur-csv" type="button" class="bg-white rounded-2xl border border-slate-200 hover:border-teal-300 p-5 text-left space-y-1">
+          <div class="font-extrabold text-sm text-teal-700">Purchase Register (CSV / Excel)</div>
+          <div class="text-xs text-slate-500">${state.db.purchaseInvoices.length} purchase bills with GST &amp; transport</div>
+        </button>
+        <button id="rep-pay-csv" type="button" class="bg-white rounded-2xl border border-slate-200 hover:border-emerald-300 p-5 text-left space-y-1">
+          <div class="font-extrabold text-sm text-emerald-700">Payments Ledger (CSV / Excel)</div>
+          <div class="text-xs text-slate-500">${state.db.payments.length} Cash / GPay / Bank transactions</div>
+        </button>
+      </div>`;
+    root.querySelector('#rep-sales-csv').addEventListener('click', () => {
+      const rows = [['Bill No', 'Date', 'Customer', 'Subtotal', 'Discount', 'GST', 'Grand Total', 'Received', 'Balance', 'Status']];
+      state.db.salesInvoices.forEach(i => rows.push([i.invoiceNumber, fmtDate(i.invoiceDate), i.customerNameSnapshot, i.subtotal, i.discount, i.gstAmount, i.finalAmount, i.amountReceived, i.pendingBalance, i.status]));
+      downloadCsv(`PrakashTraders_Sales_${toDateInputValue(Date.now())}.csv`, rows);
+    });
+    root.querySelector('#rep-pur-csv').addEventListener('click', () => {
+      const rows = [['Bill No', 'Date', 'Supplier', 'Subtotal', 'Transport', 'GST', 'Total', 'Paid', 'Balance', 'Status']];
+      state.db.purchaseInvoices.forEach(p => rows.push([p.purchaseNumber, fmtDate(p.purchaseDate), p.supplierNameSnapshot, p.subtotal, p.transportCharges, p.gstAmount, p.totalAmount, p.amountPaid, p.pendingBalance, p.status]));
+      downloadCsv(`PrakashTraders_Purchases_${toDateInputValue(Date.now())}.csv`, rows);
+    });
+    root.querySelector('#rep-pay-csv').addEventListener('click', () => {
+      const rows = [['Date', 'Type', 'Party', 'Bill No', 'Mode', 'Amount', 'Notes']];
+      state.db.payments.forEach(p => rows.push([fmtDate(p.paymentDate), p.partyType, p.partyNameSnapshot, p.invoiceNumberSnapshot, p.paymentMethod, p.amount, p.notes]));
+      downloadCsv(`PrakashTraders_Payments_${toDateInputValue(Date.now())}.csv`, rows);
+    });
+  }
+
+  function renderErrorCheckerScreen(root) {
+    const drafts = state.db.salesInvoices.filter(i => i.status === 'DRAFT');
+    const zeroPur = state.db.purchaseInvoices.filter(p => p.status === 'CONFIRMED' && num(p.totalAmount) === 0);
+    const lowStock = state.db.stockItems.filter(s => num(s.quantityKg) <= num(s.minAlertKg));
+    root.innerHTML = `
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div class="bg-white rounded-2xl border border-slate-200 p-4"><div class="text-xs font-bold text-slate-500">Sales Drafts (No Rate)</div><div class="text-2xl font-extrabold text-amber-600 mt-1">${drafts.length}</div></div>
+        <div class="bg-white rounded-2xl border border-slate-200 p-4"><div class="text-xs font-bold text-slate-500">Purchases Missing Rate</div><div class="text-2xl font-extrabold text-rose-600 mt-1">${zeroPur.length}</div></div>
+        <div class="bg-white rounded-2xl border border-slate-200 p-4"><div class="text-xs font-bold text-slate-500">Low / Out of Stock</div><div class="text-2xl font-extrabold text-indigo-700 mt-1">${lowStock.length}</div></div>
+      </div>
+      <div class="bg-white rounded-2xl border border-slate-200 p-4 space-y-2">
+        <div class="text-sm font-bold text-slate-900">Recent Audit Logs (${state.db.auditLogs.length})</div>
+        ${state.db.auditLogs.slice().reverse().slice(0, 15).map(a => `
+          <div class="p-2 rounded-lg bg-slate-50 text-xs"><b>${esc(a.referenceNumber)}</b> • ${esc(a.fieldChanged)} by ${esc(a.userName)} (${fmtDate(a.timestamp)}) — ${esc(a.correctionReason)}</div>
+        `).join('') || '<p class="text-xs text-slate-400">No audit entries yet.</p>'}
+      </div>`;
+  }
+
+  function renderSettingsScreen(root) {
+    const curKey = (state.db.securityConfig && state.db.securityConfig.geminiApiKey) || '';
+    root.innerHTML = `
+      <div class="bg-white rounded-2xl border border-slate-200 p-5 space-y-3">
+        <div class="text-sm font-extrabold text-slate-900">Business Profile</div>
+        <div class="text-xs text-slate-600">${COMPANY.name} • ${COMPANY.address}<br/>GSTIN: ${COMPANY.gstin} • Phone: ${COMPANY.phone}</div>
+      </div>
+      <div class="bg-white rounded-2xl border border-slate-200 p-5 space-y-3">
+        <div class="text-sm font-extrabold text-slate-900">Cloud Team Sync &amp; Gemini AI Key</div>
+        <div class="text-xs text-emerald-700 font-semibold">Connected: ${CLOUD_BASE} (Team: ${TEAM_ID})</div>
+        <div class="flex gap-2">
+          <input id="set-ai-key" type="text" value="${esc(curKey)}" placeholder="Gemini AI Key (AQ... or AIza...)" class="flex-1 px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono" />
+          <button id="set-save-ai" type="button" class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold">Save &amp; Sync</button>
+        </div>
+        <div class="flex flex-wrap gap-2 pt-2">
+          <button id="set-pull-btn" type="button" class="px-3.5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">Pull Live from Cloud</button>
+          <button id="set-push-btn" type="button" class="px-3.5 py-2 rounded-xl bg-slate-800 text-white text-xs font-bold">Push to Cloud</button>
+          <button id="set-export-btn" type="button" class="px-3.5 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-700">Export JSON Backup</button>
+        </div>
+      </div>`;
+    root.querySelector('#set-save-ai').addEventListener('click', async () => {
+      if (!state.db.securityConfig) state.db.securityConfig = {};
+      state.db.securityConfig.geminiApiKey = document.getElementById('set-ai-key').value.trim();
+      await pushToCloud('AI Key saved & synced to all phones!');
+    });
+    root.querySelector('#set-pull-btn').addEventListener('click', () => pullFromCloud(false));
+    root.querySelector('#set-push-btn').addEventListener('click', () => pushToCloud('Pushed to Cloud!'));
+    root.querySelector('#set-export-btn').addEventListener('click', exportBackupJson);
+  }
+
+  // Extra Action Modals: + Add Weight, Combine Bills, Cancel Bill, Stock Transfer, Add Expense
+  function openAddWeightModal(type, billId) {
+    const isSales = type === 'SALES';
+    const inv = (isSales ? state.db.salesInvoices : state.db.purchaseInvoices).find(x => Number(x.id) === Number(billId));
+    if (!inv) return;
+    openModal(`Add Weight to ${isSales ? inv.invoiceNumber : inv.purchaseNumber}`, `
+      <div class="space-y-3">
+        <select id="aw-fab" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-semibold">
+          ${state.db.fabrics.map(f => `<option value="${f.id}">${esc(f.name)} (${esc(f.fabricCode)})</option>`).join('')}
+        </select>
+        <input id="aw-qty" type="number" step="0.001" placeholder="Additional Weight KG*" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-bold" />
+        ${!isWeightStaff() ? `<input id="aw-rate" type="number" step="0.01" placeholder="Rate ₹/KG (Optional)" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />` : ''}
+      </div>`,
+      `<button id="aw-cancel" type="button" class="px-4 py-2 rounded-xl border border-slate-300 text-xs font-bold">Cancel</button>
+       <button id="aw-save" type="button" class="px-4 py-2 rounded-xl bg-teal-600 text-white text-xs font-bold">Add Weight</button>`
+    );
+    document.getElementById('aw-cancel').addEventListener('click', closeModal);
+    document.getElementById('aw-save').addEventListener('click', async () => {
+      const fab = state.db.fabrics.find(f => Number(f.id) === Number(document.getElementById('aw-fab').value));
+      const qty = round3(num(document.getElementById('aw-qty').value));
+      const rate = isWeightStaff() ? 0 : round2(num(document.getElementById('aw-rate')?.value));
+      if (!fab || qty <= 0) { showToast('Enter valid weight KG', 'error'); return; }
+      const lt = round2(qty * rate);
+      if (isSales) {
+        state.db.salesItems.push({ id: nextId(state.db.salesItems), salesInvoiceId: inv.id, stockItemId: -1, fabricId: fab.id, fabricNameSnapshot: fab.name, fabricCodeSnapshot: fab.fabricCode, designNumber: 'STD', colour: '', gsm: 0, quantityKg: qty.toFixed(3), ratePerKg: rate.toFixed(2), lineTotal: lt.toFixed(2), photoKey: '', scaleTurns: '' });
+        const newSub = round2(num(inv.subtotal) + lt);
+        const taxable = Math.max(0, round2(newSub - num(inv.discount)));
+        const gst = round2(taxable * num(inv.gstPercent) / 100);
+        inv.subtotal = newSub.toFixed(2); inv.gstAmount = gst.toFixed(2);
+        inv.finalAmount = round2(taxable + gst).toFixed(2);
+        inv.pendingBalance = Math.max(0, round2(num(inv.finalAmount) - num(inv.amountReceived))).toFixed(2);
+        if (inv.status === 'CONFIRMED') adjustStock(fab.id, fab.name, fab.fabricCode, state.db.godowns[0]?.id || 1, -qty);
+      } else {
+        state.db.purchaseItems.push({ id: nextId(state.db.purchaseItems), purchaseInvoiceId: inv.id, godownId: state.db.godowns[0]?.id || 1, fabricId: fab.id, fabricNameSnapshot: fab.name, fabricCodeSnapshot: fab.fabricCode, designNumber: 'STD', colour: '', gsm: 0, quantityKg: qty.toFixed(3), ratePerKg: rate.toFixed(2), lineTotal: lt.toFixed(2), photoKey: '', scaleTurns: '' });
+        const newSub = round2(num(inv.subtotal) + lt);
+        const taxable = round2(newSub + num(inv.transportCharges));
+        const gst = round2(taxable * num(inv.gstPercent) / 100);
+        inv.subtotal = newSub.toFixed(2); inv.gstAmount = gst.toFixed(2);
+        inv.totalAmount = round2(taxable + gst).toFixed(2);
+        inv.pendingBalance = Math.max(0, round2(num(inv.totalAmount) - num(inv.amountPaid))).toFixed(2);
+        adjustStock(fab.id, fab.name, fab.fabricCode, state.db.godowns[0]?.id || 1, qty, rate);
+      }
+      closeModal(); renderView(); await pushToCloud('Added weight & synced!');
+    });
+  }
+
+  function openCombineModal(type) {
+    const isSales = type === 'SALES';
+    const bills = (isSales ? state.db.salesInvoices : state.db.purchaseInvoices).filter(b => b.status === 'CONFIRMED');
+    const byParty = new Map();
+    bills.forEach(b => {
+      const k = isSales ? b.customerId : b.supplierId;
+      if (!byParty.has(k)) byParty.set(k, { name: isSales ? b.customerNameSnapshot : b.supplierNameSnapshot, list: [] });
+      byParty.get(k).list.push(b);
+    });
+    const eligible = Array.from(byParty.values()).filter(g => g.list.length >= 2);
+    if (!eligible.length) { showToast('Need at least 2 bills for the same party to combine', 'info'); return; }
+    openModal(`Combine Same-Party ${isSales ? 'Sales' : 'Purchase'} Bills`, `
+      <div class="space-y-3">
+        ${eligible.map((g, gi) => `
+          <div class="p-3 rounded-xl border border-slate-200 space-y-1.5">
+            <div class="text-xs font-extrabold text-indigo-700">${esc(g.name)}</div>
+            ${g.list.map(b => `
+              <label class="flex items-center gap-2 text-xs">
+                <input type="checkbox" data-cmb-g="${gi}" value="${b.id}" class="rounded" />
+                <span>${esc(isSales ? b.invoiceNumber : b.purchaseNumber)} • ${fmtDate(isSales ? b.invoiceDate : b.purchaseDate)} • ${fmtInr(isSales ? b.finalAmount : b.totalAmount)}</span>
+              </label>`).join('')}
+          </div>`).join('')}
+      </div>`,
+      `<button id="cmb-cancel" type="button" class="px-4 py-2 rounded-xl border border-slate-300 text-xs font-bold">Cancel</button>
+       <button id="cmb-save" type="button" class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold">Combine Selected</button>`
+    );
+    document.getElementById('cmb-cancel').addEventListener('click', closeModal);
+    document.getElementById('cmb-save').addEventListener('click', async () => {
+      const checked = Array.from(document.querySelectorAll('[data-cmb-g]:checked')).map(c => Number(c.value));
+      if (checked.length < 2) { showToast('Select at least 2 bills', 'error'); return; }
+      const primaryId = checked[0];
+      const others = checked.slice(1);
+      const list = isSales ? state.db.salesInvoices : state.db.purchaseInvoices;
+      const items = isSales ? state.db.salesItems : state.db.purchaseItems;
+      const primary = list.find(b => Number(b.id) === primaryId);
+      others.forEach(oid => {
+        const ob = list.find(b => Number(b.id) === oid);
+        if (!ob) return;
+        items.filter(it => Number(isSales ? it.salesInvoiceId : it.purchaseInvoiceId) === oid).forEach(it => {
+          if (isSales) it.salesInvoiceId = primaryId; else it.purchaseInvoiceId = primaryId;
+        });
+        primary.subtotal = round2(num(primary.subtotal) + num(ob.subtotal)).toFixed(2);
+        primary.gstAmount = round2(num(primary.gstAmount) + num(ob.gstAmount)).toFixed(2);
+        if (isSales) {
+          primary.finalAmount = round2(num(primary.finalAmount) + num(ob.finalAmount)).toFixed(2);
+          primary.amountReceived = round2(num(primary.amountReceived) + num(ob.amountReceived)).toFixed(2);
+        } else {
+          primary.totalAmount = round2(num(primary.totalAmount) + num(ob.totalAmount)).toFixed(2);
+          primary.amountPaid = round2(num(primary.amountPaid) + num(ob.amountPaid)).toFixed(2);
+        }
+        primary.pendingBalance = round2(num(primary.pendingBalance) + num(ob.pendingBalance)).toFixed(2);
+        ob.status = 'CANCELLED';
+      });
+      closeModal(); renderView(); await pushToCloud('Bills combined & synced!');
+    });
+  }
+
+  function openCancelBillModal(type, id) {
+    const isSales = type === 'SALES';
+    const inv = (isSales ? state.db.salesInvoices : state.db.purchaseInvoices).find(x => Number(x.id) === Number(id));
+    if (!inv) return;
+    openModal(`Cancel ${isSales ? inv.invoiceNumber : inv.purchaseNumber}?`,
+      `<p class="text-xs text-slate-600">This will cancel the bill and reverse its stock impact.</p>`,
+      `<button id="cb-no" type="button" class="px-4 py-2 rounded-xl border border-slate-300 text-xs font-bold">Back</button>
+       <button id="cb-yes" type="button" class="px-4 py-2 rounded-xl bg-rose-600 text-white text-xs font-bold">Confirm Cancel</button>`);
+    document.getElementById('cb-no').addEventListener('click', closeModal);
+    document.getElementById('cb-yes').addEventListener('click', async () => {
+      if (isSales) {
+        if (inv.status === 'CONFIRMED') {
+          state.db.salesItems.filter(l => Number(l.salesInvoiceId) === Number(id)).forEach(l => adjustStock(l.fabricId, l.fabricNameSnapshot, l.fabricCodeSnapshot, state.db.godowns[0]?.id || 1, num(l.quantityKg)));
+        }
+      } else {
+        state.db.purchaseItems.filter(l => Number(l.purchaseInvoiceId) === Number(id)).forEach(l => adjustStock(l.fabricId, l.fabricNameSnapshot, l.fabricCodeSnapshot, l.godownId, -num(l.quantityKg)));
+      }
+      inv.status = 'CANCELLED'; inv.pendingBalance = '0.00';
+      closeModal(); renderView(); await pushToCloud('Bill cancelled & synced!');
+    });
+  }
+
+  function openStockTransferModal(stockId) {
+    const s = state.db.stockItems.find(x => Number(x.id) === Number(stockId));
+    if (!s) return;
+    openModal(`Transfer ${s.fabricNameSnapshot}`, `
+      <div class="space-y-3">
+        <div class="text-xs text-slate-600">From: <b>${esc(s.godownNameSnapshot)}</b> (Available: ${fmtKg(s.quantityKg)})</div>
+        <select id="st-to" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm">
+          ${state.db.godowns.filter(g => Number(g.id) !== Number(s.godownId)).map(g => `<option value="${g.id}">${esc(g.name)}</option>`).join('')}
+        </select>
+        <input id="st-qty" type="number" step="0.001" placeholder="Transfer KG*" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-bold" />
+      </div>`,
+      `<button id="st-no" type="button" class="px-4 py-2 rounded-xl border border-slate-300 text-xs font-bold">Cancel</button>
+       <button id="st-yes" type="button" class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold">Transfer</button>`);
+    document.getElementById('st-no').addEventListener('click', closeModal);
+    document.getElementById('st-yes').addEventListener('click', async () => {
+      const toId = Number(document.getElementById('st-to').value);
+      const q = round3(num(document.getElementById('st-qty').value));
+      if (q <= 0 || q > num(s.quantityKg)) { showToast('Enter valid KG within available stock', 'error'); return; }
+      adjustStock(s.fabricId, s.fabricNameSnapshot, s.fabricCodeSnapshot, s.godownId, -q);
+      adjustStock(s.fabricId, s.fabricNameSnapshot, s.fabricCodeSnapshot, toId, q, num(s.purchaseRatePerKg));
+      closeModal(); renderView(); await pushToCloud('Stock transferred & synced!');
+    });
+  }
+
+  function openAddExpenseModal() {
+    openModal('Add Expense / Income', `
+      <div class="space-y-3">
+        <select id="ae-type" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-bold">
+          <option value="EXPENSE">Expense (Money Out)</option>
+          <option value="INCOME">Other Income (Money In)</option>
+        </select>
+        <input id="ae-cat" type="text" placeholder="Category (e.g. Tea, Auto, Rent)*" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+        <input id="ae-amt" type="number" step="0.01" placeholder="Amount ₹*" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-bold" />
+        <select id="ae-mode" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm">
+          <option value="Cash">Cash</option><option value="UPI / GPay">UPI / GPay</option><option value="Bank Transfer">Bank Transfer</option>
+        </select>
+        <input id="ae-notes" type="text" placeholder="Notes (Optional)" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+      </div>`,
+      `<button id="ae-no" type="button" class="px-4 py-2 rounded-xl border border-slate-300 text-xs font-bold">Cancel</button>
+       <button id="ae-yes" type="button" class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold">Save</button>`);
+    document.getElementById('ae-no').addEventListener('click', closeModal);
+    document.getElementById('ae-yes').addEventListener('click', async () => {
+      const cat = document.getElementById('ae-cat').value.trim();
+      const amt = round2(num(document.getElementById('ae-amt').value));
+      if (!cat || amt <= 0) { showToast('Enter category and amount', 'error'); return; }
+      state.db.expensesIncome.push({ id: nextId(state.db.expensesIncome), entryType: document.getElementById('ae-type').value, category: cat, amount: amt.toFixed(2), paymentMethod: document.getElementById('ae-mode').value, entryDate: Date.now(), notes: document.getElementById('ae-notes').value.trim() });
+      closeModal(); renderView(); await pushToCloud('Entry saved & synced!');
+    });
   }
 
   // =========================================================================
